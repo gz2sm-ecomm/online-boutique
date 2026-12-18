@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: adservice-deployer
+  namespace: p13n
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: adservice-deployer
+  namespace: p13n
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["adservice"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: adservice-deployer
+  namespace: p13n
+subjects:
+  - kind: ServiceAccount
+    name: adservice-deployer
+    namespace: p13n
+roleRef:
+  kind: Role
+  name: adservice-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adservice-deployer-token
+  namespace: p13n
+  annotations:
+    kubernetes.io/service-account.name: adservice-deployer
+type: kubernetes.io/service-account-token

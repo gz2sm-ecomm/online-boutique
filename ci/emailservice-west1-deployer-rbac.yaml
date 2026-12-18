@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: emailservice-deployer
+  namespace: smartcomms
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: emailservice-deployer
+  namespace: smartcomms
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["emailservice"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: emailservice-deployer
+  namespace: smartcomms
+subjects:
+  - kind: ServiceAccount
+    name: emailservice-deployer
+    namespace: smartcomms
+roleRef:
+  kind: Role
+  name: emailservice-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: emailservice-deployer-token
+  namespace: smartcomms
+  annotations:
+    kubernetes.io/service-account.name: emailservice-deployer
+type: kubernetes.io/service-account-token

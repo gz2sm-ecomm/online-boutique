@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: paymentservice-deployer
+  namespace: upp
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: paymentservice-deployer
+  namespace: upp
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["paymentservice"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: paymentservice-deployer
+  namespace: upp
+subjects:
+  - kind: ServiceAccount
+    name: paymentservice-deployer
+    namespace: upp
+roleRef:
+  kind: Role
+  name: paymentservice-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: paymentservice-deployer-token
+  namespace: upp
+  annotations:
+    kubernetes.io/service-account.name: paymentservice-deployer
+type: kubernetes.io/service-account-token

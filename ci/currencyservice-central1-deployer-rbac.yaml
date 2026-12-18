@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: currencyservice-deployer
+  namespace: pno
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: currencyservice-deployer
+  namespace: pno
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["currencyservice"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: currencyservice-deployer
+  namespace: pno
+subjects:
+  - kind: ServiceAccount
+    name: currencyservice-deployer
+    namespace: pno
+roleRef:
+  kind: Role
+  name: currencyservice-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: currencyservice-deployer-token
+  namespace: pno
+  annotations:
+    kubernetes.io/service-account.name: currencyservice-deployer
+type: kubernetes.io/service-account-token

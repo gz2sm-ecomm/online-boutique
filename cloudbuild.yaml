@@ -1,17 +1,22 @@
-# Builds the shippingservice image, pushes it to Artifact Registry, then
-# patches the live k3s Deployment (shipsnlabels namespace, us-west1 cluster)
-# to roll out the new tag. Triggered by Cloud Build on every push to main
-# that touches src/shippingservice/**.
+# Generic build -> push -> deploy pipeline, shared by every per-service,
+# per-cluster Cloud Build trigger. Each trigger supplies its own
+# substitutions (_SERVICE, _BUILD_DIR, _NAMESPACE, _K8S_HOST, _TOKEN_SECRET,
+# _CA_SECRET) so this one file drives all of them -- see ci/triggers.md for
+# the full list and ci/<service>-deployer-rbac.yaml for each one's RBAC.
+#
+# A trigger's includedFiles is scoped to that service's own directory only
+# (e.g. src/cartservice/**), so merging a PR for one service never builds or
+# deploys any other service.
 steps:
   - id: 'build'
     name: 'gcr.io/cloud-builders/docker'
-    dir: 'src/shippingservice'
+    dir: '${_BUILD_DIR}'
     args:
       - 'build'
       - '-t'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice:$SHORT_SHA'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/${_SERVICE}:$SHORT_SHA'
       - '-t'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice:latest'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/${_SERVICE}:latest'
       - '.'
 
   - id: 'push'
@@ -19,15 +24,15 @@ steps:
     args:
       - 'push'
       - '--all-tags'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/${_SERVICE}'
     waitFor: ['build']
 
   - id: 'deploy'
     name: 'curlimages/curl'
     entrypoint: 'sh'
-    # Patches the shippingservice Deployment directly via the k3s API server,
-    # authenticating as the narrowly-scoped shipping-deployer ServiceAccount
-    # (get/patch on this one Deployment only; see ci/shipping-deployer-rbac.yaml).
+    # Patches the ${_SERVICE} Deployment directly via its cluster's k3s API
+    # server, authenticating as a ServiceAccount narrowly scoped via RBAC to
+    # get/patch on this one Deployment in this one namespace, nothing else.
     # Every deploy is tagged with a random change-request number (CHGxxxxxx),
     # recorded as an annotation on the Deployment and its pod template so it
     # shows up in `kubectl describe` and `kubectl rollout history`.
@@ -39,27 +44,27 @@ steps:
         echo "Change Request: $$CRQ"
         echo "$$K8S_CA_CRT" > /tmp/ca.crt
         cat > /tmp/patch.json <<PATCHEOF
-        {"metadata":{"annotations":{"change-request":"$$CRQ"}},"spec":{"template":{"metadata":{"annotations":{"change-request":"$$CRQ","kubernetes.io/change-cause":"$$CRQ: deploy shippingservice:$SHORT_SHA"}},"spec":{"containers":[{"name":"server","image":"us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice:$SHORT_SHA"}]}}}}
+        {"metadata":{"annotations":{"change-request":"$$CRQ"}},"spec":{"template":{"metadata":{"annotations":{"change-request":"$$CRQ","kubernetes.io/change-cause":"$$CRQ: deploy ${_SERVICE}:$SHORT_SHA"}},"spec":{"containers":[{"name":"server","image":"us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/${_SERVICE}:$SHORT_SHA"}]}}}}
         PATCHEOF
         curl --cacert /tmp/ca.crt --fail --show-error -sS \
           -H "Authorization: Bearer $$K8S_TOKEN" \
           -H "Content-Type: application/strategic-merge-patch+json" \
           -X PATCH \
           --data @/tmp/patch.json \
-          https://8.231.147.71:6443/apis/apps/v1/namespaces/shipsnlabels/deployments/shippingservice
-        echo "Deployed shippingservice:$SHORT_SHA under $$CRQ"
+          https://${_K8S_HOST}:6443/apis/apps/v1/namespaces/${_NAMESPACE}/deployments/${_SERVICE}
+        echo "Deployed ${_SERVICE}:$SHORT_SHA to ${_NAMESPACE}@${_K8S_HOST} under $$CRQ"
     secretEnv: ['K8S_TOKEN', 'K8S_CA_CRT']
     waitFor: ['push']
 
 images:
-  - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice:$SHORT_SHA'
-  - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice:latest'
+  - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/${_SERVICE}:$SHORT_SHA'
+  - 'us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/${_SERVICE}:latest'
 
 availableSecrets:
   secretManager:
-    - versionName: 'projects/$PROJECT_ID/secrets/shipping-deployer-token/versions/latest'
+    - versionName: 'projects/$PROJECT_ID/secrets/${_TOKEN_SECRET}/versions/latest'
       env: 'K8S_TOKEN'
-    - versionName: 'projects/$PROJECT_ID/secrets/shipping-deployer-ca-crt/versions/latest'
+    - versionName: 'projects/$PROJECT_ID/secrets/${_CA_SECRET}/versions/latest'
       env: 'K8S_CA_CRT'
 
 options:
@@ -68,5 +73,6 @@ options:
   # Cloud Build GCS logs bucket, so route logs to Cloud Logging instead
   # (the SA already has roles/logging.logWriter).
   logging: CLOUD_LOGGING_ONLY
+  substitutionOption: 'ALLOW_LOOSE'
 
 timeout: '900s'
