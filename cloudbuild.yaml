@@ -28,16 +28,26 @@ steps:
     # Patches the shippingservice Deployment directly via the k3s API server,
     # authenticating as the narrowly-scoped shipping-deployer ServiceAccount
     # (get/patch on this one Deployment only; see ci/shipping-deployer-rbac.yaml).
+    # Every deploy is tagged with a random change-request number (CHGxxxxxx),
+    # recorded as an annotation on the Deployment and its pod template so it
+    # shows up in `kubectl describe` and `kubectl rollout history`.
     args:
       - '-c'
       - |
+        RAND=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
+        CRQ=$(printf "CHG%06d" $((RAND % 1000000)))
+        echo "Change Request: $$CRQ"
         echo "$$K8S_CA_CRT" > /tmp/ca.crt
+        cat > /tmp/patch.json <<PATCHEOF
+        {"metadata":{"annotations":{"change-request":"$$CRQ"}},"spec":{"template":{"metadata":{"annotations":{"change-request":"$$CRQ","kubernetes.io/change-cause":"$$CRQ: deploy shippingservice:$SHORT_SHA"}},"spec":{"containers":[{"name":"server","image":"us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice:$SHORT_SHA"}]}}}}
+        PATCHEOF
         curl --cacert /tmp/ca.crt --fail --show-error -sS \
           -H "Authorization: Bearer $$K8S_TOKEN" \
           -H "Content-Type: application/strategic-merge-patch+json" \
           -X PATCH \
-          --data '{"spec":{"template":{"spec":{"containers":[{"name":"server","image":"us-central1-docker.pkg.dev/$PROJECT_ID/demo-images/shippingservice:$SHORT_SHA"}]}}}}' \
+          --data @/tmp/patch.json \
           https://8.231.147.71:6443/apis/apps/v1/namespaces/shipsnlabels/deployments/shippingservice
+        echo "Deployed shippingservice:$SHORT_SHA under $$CRQ"
     secretEnv: ['K8S_TOKEN', 'K8S_CA_CRT']
     waitFor: ['push']
 
