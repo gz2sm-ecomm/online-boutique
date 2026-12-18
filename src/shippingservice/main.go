@@ -64,12 +64,13 @@ func main() {
 
 	if os.Getenv("DISABLE_PROFILER") == "" {
 		log.Info("Profiling enabled.")
-		go initProfiling("shippingservice", "1.1.1")
+		go initProfiling("shippingservice", "1.2.0")
 	} else {
 		log.Info("Profiling disabled.")
 	}
 
-	log.Info("shippingservice v1.1.1 - shipping tiers available:")
+	log.Info("shippingservice v1.2.0 - quote caching enabled (multi-tier pricing matrix)")
+	log.Info("shippingservice v1.2.0 - shipping tiers available:")
 	for _, t := range ShippingTiers {
 		log.Infof("  %-10s %-28s +$%.2f", t.ID, t.Label, t.Fee)
 	}
@@ -131,6 +132,10 @@ func (s *server) GetQuote(ctx context.Context, in *pb.GetQuoteRequest) (*pb.GetQ
 		count += int(item.Quantity)
 	}
 	quote := CreateQuoteForTier(count, "standard")
+
+	// Cache the full multi-tier pricing matrix so repeat lookups for this
+	// item count skip recomputing every tier's rate.
+	cachePricingMatrix(count)
 
 	// 2. Generate a response.
 	return &pb.GetQuoteResponse{
