@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: checkoutservice-deployer
+  namespace: cxo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: checkoutservice-deployer
+  namespace: cxo
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["checkoutservice"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: checkoutservice-deployer
+  namespace: cxo
+subjects:
+  - kind: ServiceAccount
+    name: checkoutservice-deployer
+    namespace: cxo
+roleRef:
+  kind: Role
+  name: checkoutservice-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: checkoutservice-deployer-token
+  namespace: cxo
+  annotations:
+    kubernetes.io/service-account.name: checkoutservice-deployer
+type: kubernetes.io/service-account-token
