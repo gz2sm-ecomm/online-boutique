@@ -64,12 +64,12 @@ func main() {
 
 	if os.Getenv("DISABLE_PROFILER") == "" {
 		log.Info("Profiling enabled.")
-		go initProfiling("shippingservice", "1.1.0")
+		go initProfiling("shippingservice", "1.1.1")
 	} else {
 		log.Info("Profiling disabled.")
 	}
 
-	log.Info("shippingservice v1.1.0 - shipping tiers available:")
+	log.Info("shippingservice v1.1.1 - shipping tiers available:")
 	for _, t := range ShippingTiers {
 		log.Infof("  %-10s %-28s +$%.2f", t.ID, t.Label, t.Fee)
 	}
