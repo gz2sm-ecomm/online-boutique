@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: shipping-deployer
+  namespace: shipsnlabels
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shipping-deployer
+  namespace: shipsnlabels
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["shippingservice"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shipping-deployer
+  namespace: shipsnlabels
+subjects:
+  - kind: ServiceAccount
+    name: shipping-deployer
+    namespace: shipsnlabels
+roleRef:
+  kind: Role
+  name: shipping-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shipping-deployer-token
+  namespace: shipsnlabels
+  annotations:
+    kubernetes.io/service-account.name: shipping-deployer
+type: kubernetes.io/service-account-token
